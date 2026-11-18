@@ -5,45 +5,36 @@ removed or renamed key breaks the build.
 
 ## Setup
 
-### 1. Add a `.env` next to your `.csproj`
+### 1. Add this repository as a git submodule
+
+From the root of your repository:
+
+```bash
+git submodule add https://github.com/uldahlalex/Typesafe.Env external/Typesafe.Env
+```
+
+The generator is built from this source as part of your build, so there is nothing to download or install.
+
+### 2. Add a `.env` next to your `.csproj`
 
 ```bash
 PGHOST=localhost
 PGPORT=5432
 ```
 
-### 2. Add this inside `<Project>` in your `.csproj`
+### 3. Reference it from your `.csproj`
 
-```xml
-<PropertyGroup>
-  <!-- Empty: latest release. Or pin a tag, e.g. v1.0.1 -->
-  <TypesafeEnvVersion></TypesafeEnvVersion>
-  <TypesafeEnvRepo>https://github.com/uldahlalex/Typesafe.Env</TypesafeEnvRepo>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="DotNetEnv" Version="3.2.0" />
-  <CompilerVisibleProperty Include="RootNamespace" />
-  <AdditionalFiles Include="$(MSBuildProjectDirectory)/.env" Condition="Exists('$(MSBuildProjectDirectory)/.env')" />
-</ItemGroup>
-<Target Name="TypesafeEnv" BeforeTargets="CoreCompile">
-  <PropertyGroup>
-    <_TypesafeEnvLatest>$([System.String]::IsNullOrEmpty('$(TypesafeEnvVersion)'))</_TypesafeEnvLatest>
-    <_TypesafeEnvDir>$(BaseIntermediateOutputPath)typesafe-env/$(TypesafeEnvVersion)/</_TypesafeEnvDir>
-    <_TypesafeEnvDir Condition="$(_TypesafeEnvLatest)">$(BaseIntermediateOutputPath)typesafe-env/latest/</_TypesafeEnvDir>
-    <_TypesafeEnvUrl>$(TypesafeEnvRepo)/releases/download/$(TypesafeEnvVersion)/Typesafe.Env.Generator.dll</_TypesafeEnvUrl>
-    <_TypesafeEnvUrl Condition="$(_TypesafeEnvLatest)">$(TypesafeEnvRepo)/releases/latest/download/Typesafe.Env.Generator.dll</_TypesafeEnvUrl>
-    <_TypesafeEnvCached>$([System.IO.File]::Exists('$(_TypesafeEnvDir)Typesafe.Env.Generator.dll'))</_TypesafeEnvCached>
-  </PropertyGroup>
-  <DownloadFile Condition="$(_TypesafeEnvLatest) Or !$(_TypesafeEnvCached)"
-                SourceUrl="$(_TypesafeEnvUrl)" DestinationFolder="$(_TypesafeEnvDir)"
-                ContinueOnError="$(_TypesafeEnvCached)" />
-  <ItemGroup>
-    <Analyzer Include="$(_TypesafeEnvDir)Typesafe.Env.Generator.dll" />
-  </ItemGroup>
-</Target>
+```bash
+dotnet add package DotNetEnv
 ```
 
-### 3. Use it in `Program.cs`
+Then add this inside `<Project>`, with the path from your `.csproj` to the submodule:
+
+```xml
+<Import Project="../external/Typesafe.Env/build/Typesafe.Env.targets" />
+```
+
+### 4. Use it in `Program.cs`
 
 ```csharp
 DotNetEnv.Env.NoClobber().TraversePath().Load();
@@ -59,7 +50,7 @@ app.Run();
 
 Don't add `using DotNetEnv;`. It also has a class named `Env`, which clashes with the generated one.
 
-### 4. Run
+### 5. Run
 
 ```bash
 dotnet run
@@ -77,7 +68,20 @@ dotnet run
 Real environment variables override `.env`, so set production values as environment variables. The `.env` must exist
 wherever the app is built, including CI and Docker.
 
-## Releasing
+## Versions
 
-Every push to `master`/`main` that changes `src/` publishes the next version (`v1.0.0`, `v1.0.1`, ...). To start a
-new series, change `<ReleaseSeries>` in `src/Typesafe.Env.Generator/Typesafe.Env.Generator.csproj`.
+Your repository records the exact commit of the submodule, so every build uses the generator version you committed.
+
+| To | Run |
+|---|---|
+| Update to the latest commit | `git submodule update --remote external/Typesafe.Env` |
+| Pin a tag or commit | `git -C external/Typesafe.Env checkout v1.1` (or a commit hash) |
+| Follow another branch | `git submodule set-branch -b dev external/Typesafe.Env`, then update |
+
+Then commit the submodule change in your repository.
+
+Clones and CI need the submodule too: `git clone --recurse-submodules`, or `git submodule update --init` in an
+existing clone (in GitHub Actions: `actions/checkout` with `submodules: true`). A Docker build must copy the
+`external/` folder along with the project.
+
+Versions are git tags (`git tag v1.1 && git push --tags`); there is no release step.
